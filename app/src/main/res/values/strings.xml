@@ -3,4 +3,5 @@
     <string name="widget_name">Погода</string>
     <string name="widget_tap_to_refresh">Нажмите для обновления</string>
     <string name="widget_updated">Обновлено</string>
+    <string name="weather_api_key">99529b29183402b8f22e498c467c3308</string>
 </resources>
