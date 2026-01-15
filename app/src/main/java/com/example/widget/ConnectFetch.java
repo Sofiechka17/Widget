@@ -1,6 +1,8 @@
 package com.example.widget;
 
 import android.content.Context;
+import android.os.Handler;
+import android.os.Looper;
 
 import org.json.JSONObject;
 import org.json.JSONException;
@@ -17,6 +19,38 @@ public class ConnectFetch {
 
     private static final String OPEN_WEATHER_ICON =
             "http://openweathermap.org/img/wn/%s@2x.png";
+
+    private OnConnectionCompleteListener listener;
+    private Handler handler;
+
+    // Конструктор с слушателем
+    public ConnectFetch(Context context, String city, OnConnectionCompleteListener listener) {
+        this.listener = listener;
+        handler = new Handler(Looper.getMainLooper());
+        updateWeatherData(city, context);
+    }
+
+    // Метод для обновления данных
+    private void updateWeatherData(final String city, final Context context) {
+        new Thread() {
+            public void run() {
+                final JSONObject json = ConnectFetch.getJSON(context, city);
+                if (json == null) {
+                    handler.post(new Runnable() {
+                        public void run() {
+                            listener.onFail(city);
+                        }
+                    });
+                } else {
+                    handler.post(new Runnable() {
+                        public void run() {
+                            listener.onSuccess(json);
+                        }
+                    });
+                }
+            }
+        }.start();
+    }
 
     public static JSONObject getJSON(Context context, String city) {
         try {

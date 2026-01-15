@@ -9,22 +9,73 @@ import android.content.Intent;
 import android.text.format.DateFormat;
 import android.widget.RemoteViews;
 
+import com.bumptech.glide.Glide;
+import com.bumptech.glide.request.target.AppWidgetTarget;
+
+import org.json.JSONObject;
+
 import java.util.Date;
 
 public class WeatherWidgetProvider extends AppWidgetProvider {
 
     public static final String ACTION_REFRESH = "com.example.widget.ACTION_REFRESH";
 
-    private static final String CITY = "Оренбург";
-    private static final String TEMP = "−3°C";
-    private static final String DESC = "Ясно";
-
     @Override
-    public void onUpdate(Context context, AppWidgetManager manager, int[] appWidgetIds) {
-        for (int id : appWidgetIds) {
-            RemoteViews views = buildViews(context);
-            attachClickRefresh(context, views);
-            manager.updateAppWidget(id, views);
+    public void onUpdate(Context context, AppWidgetManager appWidgetManager, int[] appWidgetIds) {
+        for (int appWidgetId : appWidgetIds) {
+            updateAppWidget(context, appWidgetManager, appWidgetId);
+        }
+    }
+
+    static void updateAppWidget(final Context context,
+                                final AppWidgetManager appWidgetManager,
+                                final int appWidgetId) {
+
+        final RemoteViews views = new RemoteViews(context.getPackageName(),
+                R.layout.widget_weather);
+
+        // Используем анонимный класс для получения данных
+        new ConnectFetch(context, "Orenburg", new OnConnectionCompleteListener() {
+            @Override
+            public void onSuccess(JSONObject response) {
+                renderWeather(response, context, views, appWidgetId);
+                pushWidgetUpdate(context, views); // Добавлен вызов
+            }
+
+            @Override
+            public void onFail(String message) {
+                views.setTextViewText(R.id.details_field, "Ошибка");
+                pushWidgetUpdate(context, views); // Добавлен вызов
+            }
+        });
+
+        // Обновляем виджет сразу
+        appWidgetManager.updateAppWidget(appWidgetId, views);
+    }
+
+    public static void pushWidgetUpdate(Context context, RemoteViews rv) {
+        ComponentName myWidget = new ComponentName(context, WeatherWidgetProvider.class);
+        AppWidgetManager manager = AppWidgetManager.getInstance(context);
+        manager.updateAppWidget(myWidget, rv);
+    }
+
+    public static void renderWeather(JSONObject json, Context context, RemoteViews remoteViews, int appWidgetId) {
+        try {
+            AppWidgetTarget appWidgetTarget = new AppWidgetTarget(
+                    context, remoteViews, R.id.weather_icon, appWidgetId
+            );
+
+            Glide.with(context.getApplicationContext())
+                    .load(ConnectFetch.getIconUrl(json))
+                    .asBitmap()
+                    .into(appWidgetTarget);
+
+            remoteViews.setTextViewText(R.id.details_field,
+                    StaticWeatherAnalyze.getTemperatureField(json));
+
+            pushWidgetUpdate(context, remoteViews);
+        } catch(Exception e) {
+            e.printStackTrace();
         }
     }
 
@@ -32,40 +83,11 @@ public class WeatherWidgetProvider extends AppWidgetProvider {
     public void onReceive(Context context, Intent intent) {
         super.onReceive(context, intent);
         if (ACTION_REFRESH.equals(intent.getAction())) {
-            AppWidgetManager manager = AppWidgetManager.getInstance(context);
-            int[] ids = manager.getAppWidgetIds(new ComponentName(context, WeatherWidgetProvider.class));
-            for (int id : ids) {
-                RemoteViews views = buildViews(context);
-                attachClickRefresh(context, views);
-                manager.updateAppWidget(id, views);
-            }
+            AppWidgetManager appWidgetManager = AppWidgetManager.getInstance(context);
+            ComponentName thisAppWidget = new ComponentName(context.getPackageName(),
+                    WeatherWidgetProvider.class.getName());
+            int[] appWidgetIds = appWidgetManager.getAppWidgetIds(thisAppWidget);
+            onUpdate(context, appWidgetManager, appWidgetIds);
         }
-    }
-
-    private RemoteViews buildViews(Context context) {
-        RemoteViews views = new RemoteViews(context.getPackageName(), R.layout.widget_weather);
-        views.setTextViewText(R.id.city, CITY);
-        views.setTextViewText(R.id.temp, TEMP);
-        views.setTextViewText(R.id.desc, DESC);
-
-        String ts = DateFormat.getTimeFormat(context).format(new Date());
-        views.setTextViewText(R.id.updated, context.getString(R.string.widget_updated) + " " + ts);
-        return views;
-    }
-
-    private void attachClickRefresh(Context context, RemoteViews views) {
-        Intent intent = new Intent(context, WeatherWidgetProvider.class).setAction(ACTION_REFRESH);
-        PendingIntent pi = PendingIntent.getBroadcast(
-                context,
-                0,
-                intent,
-                PendingIntent.FLAG_UPDATE_CURRENT | PendingIntent.FLAG_IMMUTABLE
-        );
-
-        views.setOnClickPendingIntent(R.id.icon, pi);
-        views.setOnClickPendingIntent(R.id.city, pi);
-        views.setOnClickPendingIntent(R.id.temp, pi);
-        views.setOnClickPendingIntent(R.id.desc, pi);
-        views.setOnClickPendingIntent(R.id.updated, pi);
     }
 }

@@ -22,37 +22,26 @@ public class MainActivity extends AppCompatActivity {
     protected void onCreate(Bundle savedInstanceState) {
         super.onCreate(savedInstanceState);
         setContentView(R.layout.activity_main);
-        handler = new Handler(Looper.getMainLooper());
-        updateWeatherData("Orenburg");
-    }
 
-    private void updateWeatherData(final String city) {
-        new Thread() {
-            public void run() {
-                final JSONObject json = ConnectFetch.getJSON(MainActivity.this, city);
-                if (json == null) {
-                    handler.post(new Runnable() {
-                        public void run() {
-                            Toast.makeText(MainActivity.this,
-                                    city + "-информация не найдена",
-                                    Toast.LENGTH_LONG).show();
-                        }
-                    });
-                } else {
-                    handler.post(new Runnable() {
-                        public void run() {
-                            renderWeather(json);
-                        }
-                    });
-                }
+        new ConnectFetch(this, "Orenburg", new OnConnectionCompleteListener() {
+            @Override
+            public void onSuccess(JSONObject response) {
+                renderWeather(response);
             }
-        }.start();
+
+            @Override
+            public void onFail(String message) {
+                Toast.makeText(MainActivity.this,
+                        message + " - информация не найдена",
+                        Toast.LENGTH_LONG).show();
+            }
+        });
     }
 
     private void renderWeather(JSONObject json) {
         try {
             // иконка
-            Glide.with(this)
+            Glide.with(getApplicationContext())
                     .load(ConnectFetch.getIconUrl(json))
                     .into((ImageView) findViewById(R.id.weather_icon));
 
@@ -70,7 +59,7 @@ public class MainActivity extends AppCompatActivity {
                     .setText(StaticWeatherAnalyze.getTemperatureField(json));
 
         } catch (Exception e) {
-            Log.e("SimpleWeather", "One or more fields not found in the JSON data");
+            e.printStackTrace();
         }
     }
 }
