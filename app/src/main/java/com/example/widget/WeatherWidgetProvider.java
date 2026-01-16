@@ -6,7 +6,9 @@ import android.appwidget.AppWidgetProvider;
 import android.content.ComponentName;
 import android.content.Context;
 import android.content.Intent;
+import android.content.SharedPreferences;
 import android.text.format.DateFormat;
+import android.util.Log;
 import android.widget.RemoteViews;
 
 import com.bumptech.glide.Glide;
@@ -14,38 +16,47 @@ import com.bumptech.glide.request.target.AppWidgetTarget;
 
 import org.json.JSONObject;
 
+import java.util.Arrays;
 import java.util.Date;
 
 public class WeatherWidgetProvider extends AppWidgetProvider {
+    private static final String LOG_TAG = "WeatherWidget";
 
     public static final String ACTION_REFRESH = "com.example.widget.ACTION_REFRESH";
 
     @Override
     public void onUpdate(Context context, AppWidgetManager appWidgetManager, int[] appWidgetIds) {
+        SharedPreferences sp = context.getSharedPreferences(ConfigActivity.WIDGET_PREF, Context.MODE_PRIVATE);
         for (int appWidgetId : appWidgetIds) {
-            updateAppWidget(context, appWidgetManager, appWidgetId);
+            updateAppWidget(context, sp, appWidgetManager, appWidgetId);
         }
+        Log.d(LOG_TAG, "onUpdate " + Arrays.toString(appWidgetIds));
     }
 
     static void updateAppWidget(final Context context,
-                                final AppWidgetManager appWidgetManager,
-                                final int appWidgetId) {
+                                SharedPreferences sharedPreferences,
+                                AppWidgetManager appWidgetManager,
+                                final int appWidgetId){
+
+        String widgetCity = sharedPreferences.getString(ConfigActivity.WIDGET_CITY + appWidgetId, null);
+        if (widgetCity == null) return;
 
         final RemoteViews views = new RemoteViews(context.getPackageName(),
                 R.layout.widget_weather);
+        views.setTextViewText(R.id.city_field,widgetCity);
 
         // Используем анонимный класс для получения данных
-        new ConnectFetch(context, "Orenburg", new OnConnectionCompleteListener() {
+        new ConnectFetch(context, widgetCity, new OnConnectionCompleteListener() {
             @Override
             public void onSuccess(JSONObject response) {
                 renderWeather(response, context, views, appWidgetId);
-                pushWidgetUpdate(context, views); // Добавлен вызов
+                pushWidgetUpdate(context, views);
             }
 
             @Override
             public void onFail(String message) {
                 views.setTextViewText(R.id.details_field, "Ошибка");
-                pushWidgetUpdate(context, views); // Добавлен вызов
+                pushWidgetUpdate(context, views);
             }
         });
 
@@ -89,5 +100,22 @@ public class WeatherWidgetProvider extends AppWidgetProvider {
             int[] appWidgetIds = appWidgetManager.getAppWidgetIds(thisAppWidget);
             onUpdate(context, appWidgetManager, appWidgetIds);
         }
+    }
+
+    @Override
+    public void onDeleted(Context context, int[] appWidgetIds) {
+        super.onDeleted(context, appWidgetIds);
+
+        SharedPreferences.Editor editor =
+                context.getSharedPreferences(
+                        ConfigActivity.WIDGET_PREF,
+                        Context.MODE_PRIVATE
+                ).edit();
+
+        for (int widgetID : appWidgetIds) {
+            editor.remove(ConfigActivity.WIDGET_CITY + widgetID);
+        }
+
+        Log.d(LOG_TAG, "onDeleted " + Arrays.toString(appWidgetIds));
     }
 }
